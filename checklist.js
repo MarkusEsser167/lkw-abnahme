@@ -26,7 +26,7 @@ window.SECTIONS = [
       { t: "FIN stimmt mit Papieren überein", v: true },
       { t: "Radstand / Fahrerhaus lt. AB", v: true },
       { t: "Bereifung lt. AB, Reifenzustand, Felgen", h: "z. B. 315/70 R22,5" },
-      { t: "Kilometerstand bei Übergabe", v: true },
+      { t: "Kilometerstand bei Abnahme", v: true },
       { t: "Lack Fahrerhaus/Fahrgestell ohne Schäden (Rundgang)" },
       { t: "Kotflügel / Spritzschutz vollständig und fest" },
       { t: "Kraftstoff- und AdBlue-Tank: Position, Befestigung, dicht" },
@@ -82,6 +82,7 @@ window.SECTIONS = [
       { t: "Heckmontage, Verschraubung, Hilfsrahmen-Verstärkung lt. Herstellervorgabe" },
       { t: "Jib (PJ) montiert, Multikupplung" },
       { t: "Drehservo / Drehmotor, Schnellwechsel zur Wendegabel" },
+      { t: "Drehservo-Seriennummer", v: true },
       { t: "Hydraulik: Pumpe, Tank, Ölstand, Leitungen dicht und geschützt" },
       { t: "Nebenabtrieb + Getriebeschaltblockierung bei NA-Betrieb" },
       { t: "Funkfernbedienung inkl. Ladestation (fest angeschlossen)" },
@@ -99,6 +100,7 @@ window.SECTIONS = [
   {
     id: "wendegabel", title: "Wendegabel / Anbaugerät", for: ["kran"], items: [
       { t: "Wendegabel Fabrikat/Typ lt. AB", h: "z. B. Kinshofer 1.500 kg", v: true },
+      { t: "Wendegabel-Seriennummer", v: true },
       { t: "Halterung/Parkposition am Heck, Sicherung (Federriegel)" },
       { t: "Schlauch-/Kolbenstangenschutz Hydraulikzylinder" },
       { t: "Beschriftung Kransäule / Wendegabel (WEGO)" },
@@ -120,6 +122,7 @@ window.SECTIONS = [
     id: "stapler", title: "Mitnahmestapler", for: ["stapler"], items: [
       { t: "Stapler Fabrikat/Typ lt. AB", h: "z. B. Moffett E4 25.4 NX / FLS 25 P Electric", v: true },
       { t: "Stapler-Seriennummer", v: true },
+      { t: "Kennzeichen am Stapler angebracht" },
       { t: "Aufnahmetaschen heckseitig im Bodenrahmen", h: "Zinkenrohrabstand > 600 mm (außen-außen)" },
       { t: "Halterung + Kettensicherung / Halteketten vorhanden" },
       { t: "Ausziehbare Auflage für den Stapler, Bedienhaken Ausziehstützen" },
