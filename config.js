@@ -4,6 +4,10 @@
 window.APP_CONFIG = {
   firma: "WEGO Systembaustoffe GmbH",
 
+  // Privates GitHub-Repo, in dem die Abnahmen gespeichert werden
+  // (Zugangs-Token wird pro Gerät in der App unter ⚙ eingetragen, nie hier!)
+  dataRepo: "MarkusEsser167/lkw-abnahme-daten",
+
   // Vordefinierte Empfänger (Buttons auf der Senden-Seite)
   presetEmails: [
     { label: "Logistik", email: "logistik@wego-vti.de" },

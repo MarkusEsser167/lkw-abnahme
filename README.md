@@ -7,7 +7,17 @@ Web-App für die Abnahme neuer LKW beim Lieferanten. Läuft auf Handy/Tablet im 
 2. **Prüfung** – je Prüfpunkt ✓ i.O. / ✗ Mangel / – n.v., Ist-Werte, Bemerkung und Fotos. Zusätzliche Punkte aus der AB lassen sich zeilenweise einfügen.
 3. **Abschluss** – Ergebnis, Bemerkungen, Unterschriften Prüfer + Lieferant, Empfänger wählen, PDF senden.
 
-Die Erfassung wird laufend auf dem Gerät gespeichert (IndexedDB) – nichts geht verloren, wenn der Browser geschlossen wird.
+Startseite ist die **Übersicht** aller Abnahmen mit Status (vorbereitet / in Prüfung / abgeschlossen), Fortschritt, Mängeln und Ergebnis – filterbar und durchsuchbar.
+
+## Speicherung: PC vorbereiten, auf dem iPad weiterprüfen
+Jede Abnahme wird sofort lokal gespeichert (IndexedDB) und – wenn eingerichtet – wenige Sekunden nach der letzten Änderung im **privaten** Repo `MarkusEsser167/lkw-abnahme-daten` abgelegt (`checks/<id>.json` + `index.json` für die Übersicht). Ohne Netz wird lokal weitergearbeitet und später hochgeladen. Beim Öffnen wird automatisch die neuere Version (lokal oder GitHub) verwendet.
+
+**Einrichtung pro Gerät (einmalig):**
+1. github.com → *Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token*
+2. *Repository access:* „Only select repositories“ → `lkw-abnahme-daten`; *Permissions → Contents:* „Read and write“; Ablaufdatum nach Wunsch
+3. In der App auf der Übersicht ⚙ antippen → Token einfügen → Speichern
+
+Der Token liegt nur im Browser des jeweiligen Geräts, nie im Code. Die Daten (FIN, Fotos, Unterschriften) liegen deshalb im privaten Repo und nicht im öffentlichen App-Repo.
 
 ## Anpassen
 | Datei | Inhalt |

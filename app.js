@@ -5,9 +5,10 @@
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => [...el.querySelectorAll(s)];
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const lsGet = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
+  const lsSet = (k, v) => { try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
 
-  // ───────────── Speicher (IndexedDB, Fallback localStorage) ─────────────
-  const KEY = "abnahme-current";
+  // ───────────── Lokaler Speicher (IndexedDB) ─────────────
   const db = {
     _db: null,
     async open() {
@@ -19,34 +20,145 @@
         r.onerror = () => rej(r.error);
       }));
     },
-    async get(k) {
-      try {
-        const d = await this.open();
-        return await new Promise((res, rej) => {
-          const q = d.transaction("kv").objectStore("kv").get(k);
-          q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error);
-        });
-      } catch { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }
+    async _req(mode, fn) {
+      const d = await this.open();
+      return new Promise((res, rej) => {
+        const t = d.transaction("kv", mode), q = fn(t.objectStore("kv"));
+        t.oncomplete = () => res(q && q.result); t.onerror = () => rej(t.error);
+      });
     },
-    async set(k, v) {
-      try {
-        const d = await this.open();
-        await new Promise((res, rej) => {
-          const t = d.transaction("kv", "readwrite"); t.objectStore("kv").put(v, k);
-          t.oncomplete = res; t.onerror = () => rej(t.error);
-        });
-      } catch { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
-    },
+    get(k) { return this._req("readonly", (s) => s.get(k)).catch(() => null); },
+    set(k, v) { return this._req("readwrite", (s) => s.put(v, k)).catch(() => toast("⚠ Lokales Speichern fehlgeschlagen")); },
+    del(k) { return this._req("readwrite", (s) => s.delete(k)).catch(() => {}); },
+    keys() { return this._req("readonly", (s) => s.getAllKeys()).catch(() => []); },
   };
 
+  // ───────────── GitHub-Speicher (privates Daten-Repo) ─────────────
+  const b64enc = (str) => {
+    const bytes = new TextEncoder().encode(str); let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  };
+  const b64dec = (b64) => new TextDecoder().decode(Uint8Array.from(atob(b64.replace(/\s/g, "")), (c) => c.charCodeAt(0)));
+
+  const gh = {
+    cfg() { try { return JSON.parse(lsGet("gh-cfg")) || {}; } catch { return {}; } },
+    ok() { const c = this.cfg(); return !!(c.token && c.repo); },
+    async req(path, { method = "GET", accept = "application/vnd.github+json", body } = {}, cfg = this.cfg()) {
+      const r = await fetch(`https://api.github.com/repos/${cfg.repo}${path}`, {
+        method, cache: "no-store",
+        headers: { Authorization: `Bearer ${cfg.token}`, Accept: accept, "X-GitHub-Api-Version": "2022-11-28", ...(body ? { "Content-Type": "application/json" } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      return r;
+    },
+    async test(cfg) {
+      const r = await this.req("", {}, cfg);
+      if (r.status === 401) throw new Error("Token ungültig");
+      if (r.status === 404) throw new Error("Repo nicht gefunden oder kein Zugriff");
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const j = await r.json();
+      if (j.permissions && !j.permissions.push) throw new Error("Token hat keine Schreibrechte");
+      return j;
+    },
+    async getIndex() {
+      const r = await this.req("/contents/index.json");
+      if (r.status === 404) return { data: { checks: {} }, sha: null };
+      if (!r.ok) throw new Error("Index: HTTP " + r.status);
+      const j = await r.json();
+      return { data: JSON.parse(b64dec(j.content)), sha: j.sha };
+    },
+    async listShas() {
+      const r = await this.req("/contents/checks");
+      if (r.status === 404) return {};
+      if (!r.ok) throw new Error("Liste: HTTP " + r.status);
+      const out = {}; (await r.json()).forEach((f) => (out[f.name] = f.sha)); return out;
+    },
+    async getCheck(id) {
+      const r = await this.req(`/contents/checks/${id}.json`, { accept: "application/vnd.github.raw+json" });
+      if (!r.ok) throw new Error("Laden: HTTP " + r.status);
+      return JSON.parse(await r.text());
+    },
+    put(path, text, sha, message) {
+      return this.req("/contents/" + path, { method: "PUT", body: { message, content: b64enc(text), ...(sha ? { sha } : {}) } });
+    },
+    del(path, sha, message) { return this.req("/contents/" + path, { method: "DELETE", body: { message, sha } }); },
+  };
+
+  // ───────────── Zustand ─────────────
   const today = () => new Date().toISOString().slice(0, 10);
+  const nowIso = () => new Date().toISOString();
+  const newId = () => new Date().toISOString().slice(0, 10).replace(/-/g, "") + "-" + Math.random().toString(36).slice(2, 8);
   const fresh = () => ({
-    meta: { datum: today(), kategorie: "" },
+    id: newId(), created: nowIso(), updated: nowIso(), syncedAt: "", sentAt: "",
+    meta: { datum: today(), kategorie: "", pruefer: lsGet("last-pruefer") || "" },
     items: {}, custom: [], result: "", sig: {}, emails: [],
   });
-  let S = fresh();
-  let saveTimer;
-  const save = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => db.set(KEY, S), 250); };
+  let S = null;              // aktuell geöffnete Abnahme
+  let saveTimer, syncTimer;
+
+  function save() {
+    if (!S) return;
+    S.updated = nowIso();
+    if (S.meta.pruefer) lsSet("last-pruefer", S.meta.pruefer);
+    const c = S;
+    clearTimeout(saveTimer); saveTimer = setTimeout(() => db.set("check:" + c.id, c), 250);
+    scheduleSync(c, 4000);
+    setSync(gh.ok() ? "pending" : "local");
+  }
+
+  // ───────────── Synchronisation ─────────────
+  let queue = Promise.resolve(), shas = null;
+  const enqueue = (fn) => (queue = queue.then(fn, fn));
+
+  function setSync(state, msg) {
+    const el = $("#syncState");
+    const map = {
+      local: ["💾 nur lokal", "Kein GitHub-Zugang eingerichtet – nur auf diesem Gerät gespeichert"],
+      pending: ["⟳ wird gespeichert …", ""],
+      ok: ["☁ gespeichert", "In GitHub gespeichert"],
+      error: ["⚠ nicht in Cloud", msg || "Synchronisation fehlgeschlagen – lokal gespeichert, neuer Versuch bei nächster Änderung"],
+    };
+    const [t, title] = map[state] || ["", ""];
+    el.textContent = t; el.title = title; el.dataset.state = state;
+  }
+
+  function scheduleSync(c, ms) {
+    if (!gh.ok()) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => syncCheck(c), ms);
+  }
+
+  function syncCheck(c) {
+    return enqueue(async () => {
+      if (!gh.ok() || !c) return;
+      const ver = c.updated;
+      if (c.syncedAt === ver) return;
+      try {
+        await db.set("check:" + c.id, c);
+        const name = c.id + ".json", text = JSON.stringify(c);
+        const label = `${c.meta.kennzeichen || c.meta.fin || c.id}`;
+        for (let a = 0; ; a++) {
+          if (!shas || a) shas = await gh.listShas();
+          const r = await gh.put("checks/" + name, text, shas[name], "Abnahme " + label);
+          if (r.ok) { shas[name] = (await r.json()).content.sha; break; }
+          if (a || ![409, 422].includes(r.status)) throw new Error("HTTP " + r.status);
+        }
+        for (let a = 0; ; a++) {
+          const idx = await gh.getIndex();
+          idx.data.checks[c.id] = summarize(c);
+          const r = await gh.put("index.json", JSON.stringify(idx.data, null, 1), idx.sha, "Index: " + label);
+          if (r.ok) break;
+          if (a > 1 || ![409, 422].includes(r.status)) throw new Error("Index HTTP " + r.status);
+        }
+        c.syncedAt = ver;
+        await db.set("check:" + c.id, c);
+        if (c === S) setSync(c.updated === ver ? "ok" : "pending");
+      } catch (err) {
+        if (c === S) setSync("error", "Cloud-Speichern fehlgeschlagen: " + err.message + " – lokal gesichert");
+      }
+    });
+  }
 
   // ───────────── Toast ─────────────
   let toastTimer;
@@ -55,7 +167,13 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), ms);
   }
 
-  // ───────────── Navigation ─────────────
+  // ───────────── Ansichten ─────────────
+  function showView(v) {
+    document.body.dataset.view = v;
+    $("#overview").hidden = v !== "overview";
+    $("#editor").hidden = v !== "editor";
+    window.scrollTo({ top: 0 });
+  }
   function goto(n) {
     $$(".step").forEach((s) => s.classList.toggle("active", s.id === "step" + n));
     $$("#steps button").forEach((b) => b.classList.toggle("active", b.dataset.step == n));
@@ -86,17 +204,20 @@
 
   // ───────────── Schritt 2: Checkliste ─────────────
   const sectionsFor = (cat) => SECTIONS.filter((s) => s.for.includes("*") || s.for.includes(cat));
-  const itemKey = (secId, i) => `${secId}:${i}`;
+  // Stabiler Schlüssel aus dem Prüfpunkt-Text – Ändern/Entfernen anderer Punkte verschiebt nichts
+  const hash = (s) => { let x = 5381; for (const ch of s) x = ((x << 5) + x + ch.charCodeAt(0)) | 0; return (x >>> 0).toString(36); };
+  const itemKey = (sec, it) => `${sec.id}:h${hash(it.t)}`;
+  const DEFS = {};
+  SECTIONS.forEach((sec) => sec.items.forEach((it) => (DEFS[itemKey(sec, it)] = it)));
+  const visItems = (sec, cat = S.meta.kategorie) => sec.items.filter((it) => !(it.not || []).includes(cat));
   const getItem = (k) => (S.items[k] ||= { s: "", note: "", val: "", photos: [] });
-  // Punkte des Abschnitts für die aktuelle Kategorie – mit Original-Index, damit Schlüssel stabil bleiben
-  const visItems = (sec) => sec.items.map((it, i) => ({ it, i })).filter(({ it }) => !(it.not || []).includes(S.meta.kategorie));
 
-  function allItems() {
+  function allItems(c = S) {
     const out = [];
-    for (const sec of sectionsFor(S.meta.kategorie)) {
-      visItems(sec).forEach(({ it, i }) => out.push({ sec, def: it, key: itemKey(sec.id, i), st: S.items[itemKey(sec.id, i)] || {} }));
+    for (const sec of sectionsFor(c.meta.kategorie)) {
+      visItems(sec, c.meta.kategorie).forEach((it) => { const key = itemKey(sec, it); out.push({ sec, def: it, key, st: c.items[key] || {} }); });
     }
-    S.custom.forEach((c, i) => out.push({ sec: { id: "custom", title: "Zusätzliche Prüfpunkte (AB)" }, def: { t: c.t, v: true }, key: "custom:" + i, st: c }));
+    c.custom.forEach((x, i) => out.push({ sec: { id: "custom", title: "Zusätzliche Prüfpunkte (AB)" }, def: { t: x.t, v: true }, key: "custom:" + i, st: x }));
     return out;
   }
 
@@ -137,16 +258,15 @@
     const openIds = new Set($$("details.sec[open]").map((d) => d.dataset.sec));
     const first = !$("#sections").children.length;
     let html = "";
-    const secs = sectionsFor(S.meta.kategorie);
-    secs.forEach((sec, si) => {
+    sectionsFor(S.meta.kategorie).forEach((sec, si) => {
       const vis = visItems(sec);
-      const keys = vis.map(({ i }) => itemKey(sec.id, i));
+      const keys = vis.map((it) => itemKey(sec, it));
       const p = secProgress(keys);
       const isOpen = openIds.has(sec.id) || (first && si === 0);
       html += `<details class="sec" data-sec="${sec.id}" ${isOpen ? "open" : ""}>
         <summary>${esc(sec.title)}<span class="secprog ${progClass(p)}">${progText(p)}</span></summary>
         <div class="secbar"><button class="ghost small" data-allok="${sec.id}">Rest alle i.O.</button></div>
-        ${vis.map(({ it, i }) => itemHtml(itemKey(sec.id, i), it, S.items[itemKey(sec.id, i)] || {}, false)).join("")}
+        ${vis.map((it) => itemHtml(itemKey(sec, it), it, S.items[itemKey(sec, it)] || {}, false)).join("")}
       </details>`;
     });
     if (S.custom.length) {
@@ -164,13 +284,10 @@
   function refreshItem(itemEl) {
     const key = itemEl.dataset.key, st = stateOf(key);
     const custom = key.startsWith("custom:");
-    let def;
-    if (custom) def = { t: st.t, v: true };
-    else { const [sid, i] = key.split(":"); def = SECTIONS.find((s) => s.id === sid).items[+i]; }
+    const def = custom ? { t: st.t, v: true } : DEFS[key];
     const tmp = document.createElement("div");
     tmp.innerHTML = itemHtml(key, def, st, custom);
     itemEl.replaceWith(tmp.firstElementChild);
-    // Abschnittsfortschritt aktualisieren
     const det = $(`details.sec[data-sec="${custom ? "custom" : key.split(":")[0]}"]`);
     const keys = $$(".item", det).map((x) => x.dataset.key);
     const p = secProgress(keys), sp = $(".secprog", det);
@@ -196,7 +313,7 @@
     const all = e.target.closest("[data-allok]");
     if (all) {
       const sec = SECTIONS.find((s) => s.id === all.dataset.allok);
-      visItems(sec).forEach(({ i }) => { const st = getItem(itemKey(sec.id, i)); if (!st.s) st.s = "ok"; });
+      visItems(sec).forEach((it) => { const st = getItem(itemKey(sec, it)); if (!st.s) st.s = "ok"; });
       save(); renderChecklist(); return;
     }
     const dp = e.target.closest("[data-delphoto]");
@@ -247,14 +364,25 @@
   }
 
   // ───────────── Schritt 3: Zusammenfassung, Ergebnis, Unterschrift ─────────────
-  function counts() {
-    const all = allItems();
+  function counts(c = S) {
+    const all = allItems(c);
     return {
       all,
       ok: all.filter((x) => x.st.s === "ok").length,
       nok: all.filter((x) => x.st.s === "nok"),
       na: all.filter((x) => x.st.s === "na").length,
       open: all.filter((x) => !x.st.s).length,
+    };
+  }
+  function summarize(c) {
+    const k = counts(c), done = k.all.length - k.open;
+    return {
+      id: c.id, updated: c.updated, created: c.created, sentAt: c.sentAt || "",
+      kategorie: c.meta.kategorie, lieferant: c.meta.lieferant || "", kennzeichen: c.meta.kennzeichen || "",
+      fin: c.meta.fin || "", fzNr: c.meta.fzNr || "", fahrgestell: c.meta.fahrgestell || "", datum: c.meta.datum || "",
+      pruefer: c.meta.pruefer || "", result: c.result || "",
+      total: k.all.length, done, nok: k.nok.length,
+      status: c.sentAt ? "abgeschlossen" : done ? "in Prüfung" : "vorbereitet",
     };
   }
   function renderSummary() {
@@ -310,7 +438,7 @@
     const mode = CFG.sendEndpoint ? "Das Protokoll wird direkt an die Empfänger versendet."
       : navigator.canShare ? "Öffnet das Teilen-Menü (z. B. Outlook/Mail) mit dem PDF als Anhang. Die Empfänger werden vorher in die Zwischenablage kopiert."
       : "Das PDF wird heruntergeladen und das Mailprogramm mit den Empfängern geöffnet – bitte PDF anhängen.";
-    $("#sendHint").textContent = mode;
+    $("#sendHint").textContent = mode + (S.sentAt ? ` Bereits versendet am ${new Date(S.sentAt).toLocaleString("de-DE")}.` : "");
   }
   function addMail(m) {
     m = m.trim().replace(/[;,]$/, "");
@@ -529,6 +657,8 @@
     return { subject, body };
   }
 
+  const markSent = () => { S.sentAt = nowIso(); save(); renderMail(); };
+
   $("#btnSend").onclick = async () => {
     if ($("#mailInput").value.trim()) commitInput();
     if (!validate()) return;
@@ -552,6 +682,7 @@
         let res = {};
         try { res = await r.json(); } catch {}
         if (res.status && res.status !== "ok") throw new Error(res.message || res.status);
+        markSent();
         toast("✓ Protokoll versendet an " + S.emails.length + " Empfänger", 4000);
       } catch (err) {
         toast("Versand fehlgeschlagen (" + err.message + ") – bitte über Mailprogramm senden", 5000);
@@ -565,6 +696,7 @@
       try { await navigator.clipboard.writeText(S.emails.join("; ")); toast("Empfänger in Zwischenablage kopiert – im Mailprogramm einfügen", 4000); } catch {}
       try {
         await navigator.share({ files: [file], title: subject, text: body });
+        markSent();
         return;
       } catch (err) { if (err.name === "AbortError") return; }
     }
@@ -576,25 +708,220 @@
     const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60000);
     const mailto = `mailto:${S.emails.map(encodeURIComponent).join(",")}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body + "\n\n(PDF bitte anhängen: " + name + ")")}`;
+    markSent();
     setTimeout(() => { location.href = mailto; }, 400);
     toast("PDF gespeichert – bitte im Mailprogramm anhängen", 5000);
   }
 
-  // ───────────── Neu ─────────────
-  $("#btnNew").onclick = async () => {
-    if (!confirm("Neue Abnahme beginnen? Die aktuelle Erfassung wird verworfen.")) return;
-    const keepPruefer = S.meta.pruefer;
-    S = fresh(); S.meta.pruefer = keepPruefer;
-    await db.set(KEY, S);
+  // ───────────── Übersicht ─────────────
+  let filter = lsGet("ov-filter") || "offen";
+  let remoteIdx = null;      // zuletzt geladener Cloud-Index
+  const STATUS_CLS = { vorbereitet: "st-prep", "in Prüfung": "st-run", abgeschlossen: "st-done" };
+  const RESULT_SHORT = { ok: "abgenommen", nacharbeit: "Nacharbeit", abgelehnt: "nicht abgenommen" };
+  const fmtTs = (iso) => iso ? new Date(iso).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit" }) : "";
+
+  async function localChecks() {
+    const keys = (await db.keys()).filter((k) => String(k).startsWith("check:"));
+    const out = {};
+    for (const k of keys) { const c = await db.get(k); if (c && c.id) out[c.id] = c; }
+    return out;
+  }
+
+  async function renderOverview(refreshRemote = true) {
+    const local = await localChecks();
+    const cloudOn = gh.ok();
+    $("#cloudHint").hidden = cloudOn;
+    if (cloudOn && refreshRemote) {
+      $("#ovState").textContent = "Lade aus GitHub …";
+      try { remoteIdx = (await gh.getIndex()).data.checks || {}; $("#ovState").textContent = ""; }
+      catch (err) { $("#ovState").textContent = "⚠ GitHub nicht erreichbar (" + err.message + ") – zeige lokale Daten"; }
+    }
+    const remote = cloudOn ? remoteIdx || {} : {};
+    const ids = new Set([...Object.keys(local), ...Object.keys(remote)]);
+    let rows = [...ids].map((id) => {
+      const l = local[id], r = remote[id];
+      const sum = l && (!r || l.updated >= r.updated) ? summarize(l) : r;
+      let sync;
+      if (!cloudOn) sync = "local";
+      else if (!l) sync = "cloud";
+      else if (!r || l.updated > r.updated) sync = l.syncedAt === l.updated ? "ok" : "pending";
+      else if (r.updated > l.updated) sync = "newer";
+      else sync = "ok";
+      return { ...sum, sync };
+    });
+    // noch nicht hochgeladene lokale Abnahmen nachziehen
+    if (cloudOn) rows.filter((x) => x.sync === "pending").forEach((x) => syncCheck(local[x.id]).then(() => { if (document.body.dataset.view === "overview") renderOverview(false); }));
+
+    const q = $("#ovSearch").value.trim().toLowerCase();
+    const cnt = { alle: rows.length, offen: rows.filter((x) => x.status !== "abgeschlossen").length, abgeschlossen: rows.filter((x) => x.status === "abgeschlossen").length };
+    $$("#ovFilter button").forEach((b) => { b.classList.toggle("active", b.dataset.f === filter); b.querySelector("i").textContent = cnt[b.dataset.f]; });
+    if (filter === "offen") rows = rows.filter((x) => x.status !== "abgeschlossen");
+    if (filter === "abgeschlossen") rows = rows.filter((x) => x.status === "abgeschlossen");
+    if (q) rows = rows.filter((x) => [x.kennzeichen, x.fin, x.lieferant, x.fahrgestell, x.fzNr, x.pruefer].join(" ").toLowerCase().includes(q));
+    rows.sort((a, b) => (b.updated || "").localeCompare(a.updated || ""));
+
+    const SYNC_TXT = { local: "💾 nur dieses Gerät", cloud: "☁ in GitHub", newer: "☁ neuere Version in GitHub", pending: "⟳ noch nicht hochgeladen", ok: "☁ gespeichert" };
+    $("#checkList").innerHTML = rows.length ? rows.map((x) => {
+      const cat = CATEGORIES.find((c) => c.id === x.kategorie);
+      const pct = x.total ? Math.round((x.done / x.total) * 100) : 0;
+      return `<article class="ckcard" data-open="${esc(x.id)}" tabindex="0">
+        <div class="ckhead">
+          <div class="ckicon">${cat ? cat.icon : "❔"}</div>
+          <div class="cktitle"><b>${esc(x.kennzeichen || x.fin || x.fzNr || "Ohne Kennzeichen/FIN")}</b>
+            <span>${esc([cat ? cat.name : "Kategorie offen", x.lieferant, x.fahrgestell].filter(Boolean).join(" · "))}</span></div>
+          <span class="stbadge ${STATUS_CLS[x.status] || ""}">${esc(x.status)}</span>
+        </div>
+        <div class="ckbar"><div style="width:${pct}%"></div></div>
+        <div class="ckmeta">
+          <span>${x.done}/${x.total} geprüft</span>
+          ${x.nok ? `<span class="bad">${x.nok} Mängel</span>` : ""}
+          ${x.result ? `<span class="res-${x.result}">${RESULT_SHORT[x.result]}</span>` : ""}
+          <span>Abnahme ${esc(fmtDate(x.datum))}</span>
+          <span class="muted">geändert ${esc(fmtTs(x.updated))}</span>
+          <span class="sync sync-${x.sync}">${SYNC_TXT[x.sync]}</span>
+          <button class="ghost small ckdel" data-delcheck="${esc(x.id)}" title="Abnahme löschen">🗑</button>
+        </div>
+      </article>`;
+    }).join("") : `<div class="empty">${ids.size ? "Keine Abnahmen für diesen Filter." : "Noch keine Abnahmen. Mit „+ Neue Abnahme“ beginnen – z. B. am PC vorbereiten und später auf dem iPad weiterprüfen."}</div>`;
+  }
+
+  async function openCheck(id) {
+    const local = await db.get("check:" + id);
+    const r = gh.ok() && remoteIdx ? remoteIdx[id] : null;
+    let c = local;
+    if (gh.ok() && (!local || (r && r.updated > local.updated))) {
+      try {
+        toast("Lade aus GitHub …", 1500);
+        c = await gh.getCheck(id); c.syncedAt = c.updated;
+        await db.set("check:" + id, c);
+      } catch (err) {
+        if (!local) { toast("Laden fehlgeschlagen: " + err.message, 4000); return; }
+        toast("GitHub nicht erreichbar – öffne lokale Version", 3500);
+      }
+    }
+    if (!c) return;
+    startEditor(c);
+  }
+
+  function startEditor(c) {
+    S = Object.assign(fresh(), c);
+    migrateKeys(S);
+    history.replaceState(null, "", "#c=" + S.id);
     $("#sections").innerHTML = "";
-    bindMeta(); renderCats(); updateBadge(); goto(1);
+    bindMeta(); renderCats(); updateBadge();
+    setSync(!gh.ok() ? "local" : S.syncedAt === S.updated ? "ok" : "pending");
+    showView("editor");
+    const done = allItems().some((x) => x.st.s);
+    goto(S.sentAt ? 3 : done ? 2 : 1);
+    if (gh.ok() && S.syncedAt !== S.updated) scheduleSync(S, 500);
+  }
+
+  // Abnahmen aus der ersten Version (Index-Schlüssel "abschnitt:3") auf Text-Schlüssel umstellen
+  function migrateKeys(c) {
+    for (const k of Object.keys(c.items)) {
+      const m = /^([a-z]+):(\d+)$/.exec(k); if (!m) continue;
+      const sec = SECTIONS.find((s) => s.id === m[1]), it = sec && sec.items[+m[2]];
+      if (it && !c.items[itemKey(sec, it)]) c.items[itemKey(sec, it)] = c.items[k];
+      delete c.items[k];
+    }
+  }
+
+  async function goHome() {
+    clearTimeout(saveTimer);
+    if (S) { await db.set("check:" + S.id, S); if (gh.ok() && S.syncedAt !== S.updated) { clearTimeout(syncTimer); syncCheck(S); } }
+    S = null;
+    history.replaceState(null, "", location.pathname);
+    showView("overview");
+    await queue.catch(() => {});   // laufende Synchronisation abwarten, damit die Liste stimmt
+    renderOverview();
+  }
+
+  $("#btnHome").onclick = goHome;
+  $("#btnNewCheck").onclick = async () => {
+    const c = fresh(); await db.set("check:" + c.id, c); startEditor(c);
   };
+  $("#ovFilter").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-f]"); if (!b) return;
+    filter = b.dataset.f; lsSet("ov-filter", filter); renderOverview(false);
+  });
+  $("#ovSearch").addEventListener("input", () => renderOverview(false));
+  $("#btnReload").onclick = () => renderOverview(true);
+  $("#checkList").addEventListener("click", async (e) => {
+    const d = e.target.closest("[data-delcheck]");
+    if (d) {
+      e.stopPropagation();
+      const id = d.dataset.delcheck;
+      const inCloud = gh.ok() && remoteIdx && remoteIdx[id];
+      if (!confirm(`Diese Abnahme endgültig löschen?${inCloud ? "\nSie wird auch aus GitHub entfernt (auf allen Geräten)." : ""}\nDas kann nicht rückgängig gemacht werden.`)) return;
+      await db.del("check:" + id);
+      if (inCloud) {
+        try {
+          await enqueue(async () => {
+            shas = await gh.listShas();
+            if (shas[id + ".json"]) await gh.del(`checks/${id}.json`, shas[id + ".json"], "Abnahme gelöscht");
+            for (let a = 0; a < 3; a++) {
+              const idx = await gh.getIndex(); delete idx.data.checks[id];
+              const r = await gh.put("index.json", JSON.stringify(idx.data, null, 1), idx.sha, "Index: gelöscht");
+              if (r.ok) break;
+            }
+          });
+        } catch (err) { toast("Aus GitHub löschen fehlgeschlagen: " + err.message, 4000); }
+      }
+      toast("Abnahme gelöscht"); renderOverview(true); return;
+    }
+    const o = e.target.closest("[data-open]"); if (o) openCheck(o.dataset.open);
+  });
+  $("#checkList").addEventListener("keydown", (e) => { const o = e.target.closest("[data-open]"); if (o && e.key === "Enter") openCheck(o.dataset.open); });
+
+  // ───────────── Einstellungen (GitHub-Zugang) ─────────────
+  const dlg = $("#settings");
+  function openSettings() {
+    const c = gh.cfg();
+    $("#setRepo").value = c.repo || CFG.dataRepo || "";
+    $("#setToken").value = c.token || "";
+    $("#setState").textContent = gh.ok() ? "✓ Eingerichtet" : "Noch nicht eingerichtet";
+    dlg.showModal();
+  }
+  $("#btnSettings").onclick = openSettings;
+  $("#cloudHint button").onclick = openSettings;
+  $("#btnSetClose").onclick = () => dlg.close();
+  $("#btnSetSave").onclick = async () => {
+    const cfg = { repo: $("#setRepo").value.trim().replace(/^https:\/\/github\.com\//, "").replace(/\/$/, ""), token: $("#setToken").value.trim() };
+    if (!cfg.repo || !cfg.token) { $("#setState").textContent = "Bitte Repo und Token eintragen"; return; }
+    $("#setState").textContent = "Prüfe Zugang …";
+    try {
+      await gh.test(cfg);
+      lsSet("gh-cfg", JSON.stringify(cfg)); shas = null; remoteIdx = null;
+      $("#setState").textContent = "✓ Verbunden";
+      setTimeout(() => dlg.close(), 600);
+      if (S) scheduleSync(S, 100); else renderOverview(true);
+    } catch (err) { $("#setState").textContent = "⚠ " + err.message; }
+  };
+  $("#btnSetRemove").onclick = () => {
+    if (!confirm("GitHub-Zugang auf diesem Gerät entfernen? Gespeicherte Abnahmen bleiben in GitHub erhalten.")) return;
+    lsSet("gh-cfg", null); remoteIdx = null; dlg.close(); if (!S) renderOverview(false); else setSync("local");
+  };
+
+  // Beim Verlassen/Wechseln der App noch speichern
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden" && S) { clearTimeout(saveTimer); db.set("check:" + S.id, S); if (gh.ok() && S.syncedAt !== S.updated) { clearTimeout(syncTimer); syncCheck(S); } }
+  });
+  window.addEventListener("online", () => { if (S && gh.ok()) scheduleSync(S, 500); });
 
   // ───────────── Start ─────────────
   (async () => {
-    const saved = await db.get(KEY);
-    if (saved && saved.meta) S = Object.assign(fresh(), saved);
-    bindMeta(); renderCats(); updateBadge();
+    // Übernahme der Einzel-Abnahme aus der ersten App-Version
+    const old = await db.get("abnahme-current");
+    if (old && old.meta) {
+      const c = Object.assign(fresh(), old, { id: newId(), updated: nowIso() });
+      migrateKeys(c);
+      const hasData = c.meta.kategorie || c.meta.lieferant || c.meta.fin || Object.keys(c.items).length;
+      if (hasData) await db.set("check:" + c.id, c);
+      await db.del("abnahme-current");
+    }
+    const m = /#c=([\w-]+)/.exec(location.hash);
+    if (m && (await db.get("check:" + m[1]))) { if (gh.ok()) { try { remoteIdx = (await gh.getIndex()).data.checks; } catch {} } openCheck(m[1]); }
+    else { showView("overview"); renderOverview(); }
   })();
 
   if ("serviceWorker" in navigator) {

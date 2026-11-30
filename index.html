@@ -18,9 +18,37 @@
       <img src="icons/icon.svg" alt="" width="28" height="28">
       <span>LKW-Abnahme</span>
     </div>
-    <button id="btnNew" class="ghost small" title="Neue Abnahme beginnen">Neu</button>
+    <div class="topright">
+      <span id="syncState" class="syncstate"></span>
+      <button id="btnHome" class="ghost small editor-only" title="Zur Übersicht">☰ Übersicht</button>
+      <button id="btnSettings" class="ghost small overview-only" title="GitHub-Zugang einrichten">⚙</button>
+    </div>
   </header>
 
+  <!-- ───────────── Übersicht ───────────── -->
+  <main id="overview" hidden>
+    <div class="ovhead">
+      <h2>Abnahmen</h2>
+      <button id="btnNewCheck" class="primary">+ Neue Abnahme</button>
+    </div>
+    <div id="cloudHint" class="card cloudhint" hidden>
+      <b>Nur auf diesem Gerät gespeichert.</b> Damit Abnahmen am PC vorbereitet und auf dem iPad weiterbearbeitet werden können, einmalig den GitHub-Zugang einrichten.
+      <button class="secondary small">GitHub einrichten</button>
+    </div>
+    <div class="ovtools">
+      <div class="seg" id="ovFilter">
+        <button data-f="offen">Offen <i></i></button>
+        <button data-f="abgeschlossen">Abgeschlossen <i></i></button>
+        <button data-f="alle">Alle <i></i></button>
+      </div>
+      <input id="ovSearch" type="search" placeholder="Suchen: Kennzeichen, FIN, Lieferant …">
+      <button id="btnReload" class="ghost small" title="Aus GitHub neu laden">⟳</button>
+    </div>
+    <p id="ovState" class="muted small"></p>
+    <div id="checkList" class="checklist"></div>
+  </main>
+
+  <div id="editor" hidden>
   <nav class="steps" id="steps">
     <button data-step="1" class="active"><b>1</b> Fahrzeug</button>
     <button data-step="2"><b>2</b> Prüfung <span id="progressBadge" class="badge"></span></button>
@@ -125,6 +153,24 @@
       <p id="sendHint" class="muted small"></p>
     </section>
   </main>
+  </div>
+
+  <!-- ───────────── Einstellungen ───────────── -->
+  <dialog id="settings">
+    <h3>GitHub-Zugang</h3>
+    <p class="muted small">Die Abnahmen werden im <b>privaten</b> Repo gespeichert. Der Token bleibt nur auf diesem Gerät. Auf jedem Gerät (PC, iPad) einmal eintragen.</p>
+    <label>Daten-Repo (Besitzer/Name)<input id="setRepo" autocomplete="off" spellcheck="false"></label>
+    <label>Token (Fine-grained, Contents: Read and write)<input id="setToken" type="password" autocomplete="off" spellcheck="false"></label>
+    <p class="muted small">Token erstellen: github.com → Settings → Developer settings → Personal access tokens → Fine-grained tokens → nur Repo <i>lkw-abnahme-daten</i>, Berechtigung <i>Contents: Read and write</i>.</p>
+    <p id="setState" class="small"></p>
+    <div class="actions">
+      <button id="btnSetRemove" class="ghost small">Zugang entfernen</button>
+      <span>
+        <button id="btnSetClose" class="ghost">Abbrechen</button>
+        <button id="btnSetSave" class="primary">Speichern</button>
+      </span>
+    </div>
+  </dialog>
 
   <div id="toast" class="toast"></div>
 
