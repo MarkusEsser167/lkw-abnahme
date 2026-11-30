@@ -5,7 +5,8 @@
  *
  * Aufbau:
  *   SECTIONS: Abschnitte. `for` = Kategorien, für die der Abschnitt gilt ("*" = alle).
- *   Jeder Punkt: { t: "Prüfpunkt", h: "Hinweis/Soll lt. AB", v: true (Messwert/Ist-Feld) }
+ *   Jeder Punkt: { t: "Prüfpunkt", h: "Hinweis/Soll lt. AB", v: true (Messwert/Ist-Feld),
+ *                  not: ["transporter"] (Punkt bei diesen Kategorien ausblenden) }
  */
 window.CATEGORIES = [
   { id: "kran", name: "Kran", icon: "🏗️" },
@@ -155,8 +156,6 @@ window.SECTIONS = [
       { t: "Laderaumboden, Seitenverkleidung" },
       { t: "Trennwand Fahrer-/Laderaum" },
       { t: "Zurrösen / Zurrschienen im Laderaum" },
-      { t: "Regal-/Fahrzeugeinrichtung fest montiert (falls lt. AB)" },
-      { t: "Dachträger / Leiterhalterung (falls lt. AB)" },
       { t: "Anhängerkupplung + Steckdose (falls lt. AB)" },
       { t: "Rückfahrkamera / Einparkhilfe" },
       { t: "Schiebetür(en), Hecktüren: Funktion, Feststeller" },
@@ -212,10 +211,10 @@ window.SECTIONS = [
       { t: "Fahrtenschreiber-/Tachoabnahme § 57b StVZO (falls lt. AB)" },
       { t: "Bedienungsanleitungen (Fahrgestell, Aufbau, Anbaugeräte)" },
       { t: "Wartungsanleitung / Inventarliste" },
-      { t: "Technische Zeichnung Fahrgestell und Aufbau" },
+      { t: "Technische Zeichnung Fahrgestell und Aufbau", not: ["transporter"] },
       { t: "Fotostrecke je Fahrzeug" },
-      { t: "Einweisung des Bedienpersonals erfolgt" },
-      { t: "Anzahl Fahrzeugschlüssel / Staukastenschlüssel", v: true },
+      { t: "Einweisung des Bedienpersonals erfolgt", not: ["transporter"] },
+      { t: "Anzahl Fahrzeugschlüssel / Staukastenschlüssel / AdBlue-Schlüssel", h: "AdBlue-Tankschlüssel vorhanden?", v: true },
     ],
   },
 ];

@@ -88,11 +88,13 @@
   const sectionsFor = (cat) => SECTIONS.filter((s) => s.for.includes("*") || s.for.includes(cat));
   const itemKey = (secId, i) => `${secId}:${i}`;
   const getItem = (k) => (S.items[k] ||= { s: "", note: "", val: "", photos: [] });
+  // Punkte des Abschnitts für die aktuelle Kategorie – mit Original-Index, damit Schlüssel stabil bleiben
+  const visItems = (sec) => sec.items.map((it, i) => ({ it, i })).filter(({ it }) => !(it.not || []).includes(S.meta.kategorie));
 
   function allItems() {
     const out = [];
     for (const sec of sectionsFor(S.meta.kategorie)) {
-      sec.items.forEach((it, i) => out.push({ sec, def: it, key: itemKey(sec.id, i), st: S.items[itemKey(sec.id, i)] || {} }));
+      visItems(sec).forEach(({ it, i }) => out.push({ sec, def: it, key: itemKey(sec.id, i), st: S.items[itemKey(sec.id, i)] || {} }));
     }
     S.custom.forEach((c, i) => out.push({ sec: { id: "custom", title: "Zusätzliche Prüfpunkte (AB)" }, def: { t: c.t, v: true }, key: "custom:" + i, st: c }));
     return out;
@@ -137,13 +139,14 @@
     let html = "";
     const secs = sectionsFor(S.meta.kategorie);
     secs.forEach((sec, si) => {
-      const keys = sec.items.map((_, i) => itemKey(sec.id, i));
+      const vis = visItems(sec);
+      const keys = vis.map(({ i }) => itemKey(sec.id, i));
       const p = secProgress(keys);
       const isOpen = openIds.has(sec.id) || (first && si === 0);
       html += `<details class="sec" data-sec="${sec.id}" ${isOpen ? "open" : ""}>
         <summary>${esc(sec.title)}<span class="secprog ${progClass(p)}">${progText(p)}</span></summary>
         <div class="secbar"><button class="ghost small" data-allok="${sec.id}">Rest alle i.O.</button></div>
-        ${sec.items.map((it, i) => itemHtml(itemKey(sec.id, i), it, S.items[itemKey(sec.id, i)] || {}, false)).join("")}
+        ${vis.map(({ it, i }) => itemHtml(itemKey(sec.id, i), it, S.items[itemKey(sec.id, i)] || {}, false)).join("")}
       </details>`;
     });
     if (S.custom.length) {
@@ -193,7 +196,7 @@
     const all = e.target.closest("[data-allok]");
     if (all) {
       const sec = SECTIONS.find((s) => s.id === all.dataset.allok);
-      sec.items.forEach((_, i) => { const st = getItem(itemKey(sec.id, i)); if (!st.s) st.s = "ok"; });
+      visItems(sec).forEach(({ i }) => { const st = getItem(itemKey(sec.id, i)); if (!st.s) st.s = "ok"; });
       save(); renderChecklist(); return;
     }
     const dp = e.target.closest("[data-delphoto]");
