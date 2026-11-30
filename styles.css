@@ -226,3 +226,4 @@ dialog .actions { align-items: center; margin-top: 16px; }
 @media (prefers-color-scheme: dark) { .st-run { background: #3d2c0f; color: #f3c27a; } }
 dialog .actions { flex-wrap: wrap-reverse; }
 dialog .actions span { display: flex; gap: 8px; margin-left: auto; }
+.appversion { font-size: 11px; font-weight: 500; opacity: .7; align-self: flex-end; margin-bottom: 2px; }

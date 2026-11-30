@@ -24,7 +24,7 @@ Der Token liegt nur im Browser des jeweiligen Geräts, nie im Code. Die Daten (F
 |---|---|
 | `checklist.js` | Kategorien und Prüfpunkte |
 | `config.js` | Firmenname, vordefinierte Mail-Empfänger, optionaler Versand-Endpunkt |
-| `sw.js` | Nach Änderungen `VERSION` hochzählen, damit installierte Apps aktualisieren |
+| `version.js` | Versionsnummer (Titelleiste, PDF, Cache) – bei jeder Änderung hochzählen |
 
 ## Mailversand
 Ohne Server kann eine Web-App keine Mail mit Anhang selbst verschicken. Daher:

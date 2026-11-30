@@ -1,9 +1,9 @@
 // Service Worker: App offline verfügbar machen.
-// Bei jeder Änderung an den Dateien VERSION hochzählen.
-const VERSION = "v9";
-const CACHE = "lkw-abnahme-" + VERSION;
+// Die Versionsnummer steht in version.js – bei jeder Änderung dort hochzählen.
+importScripts("version.js");
+const CACHE = "lkw-abnahme-" + self.APP_VERSION;
 const FILES = [
-  "./", "index.html", "styles.css", "app.js", "config.js", "checklist.js",
+  "./", "index.html", "styles.css", "app.js", "config.js", "checklist.js", "version.js",
   "manifest.webmanifest", "icons/icon.svg", "icons/icon-192.png", "icons/icon-512.png",
   "vendor/jspdf.umd.min.js", "vendor/jspdf.plugin.autotable.min.js",
 ];

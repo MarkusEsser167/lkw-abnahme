@@ -641,6 +641,7 @@
       doc.setPage(i); doc.setFontSize(7.5); doc.setTextColor(130);
       doc.text(pdfText(`Abnahmeprotokoll ${m.kennzeichen || m.fin || ""} · ${m.lieferant || ""}`), M, 291);
       doc.text(`Seite ${i} / ${n}`, W - M, 291, { align: "right" });
+      doc.text(`App v${window.APP_VERSION || "?"}`, W / 2, 291, { align: "center" });
     }
     doc.setTextColor(0);
     return doc;
@@ -928,6 +929,7 @@
   window.addEventListener("online", () => { if (S && gh.ok()) scheduleSync(S, 500); });
 
   // ───────────── Start ─────────────
+  $("#appVersion").textContent = "v" + (window.APP_VERSION || "?");
   (async () => {
     // Übernahme der Einzel-Abnahme aus der ersten App-Version
     const old = await db.get("abnahme-current");
