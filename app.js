@@ -193,8 +193,17 @@
   }
   $("#cats").addEventListener("click", (e) => {
     const b = e.target.closest("[data-cat]"); if (!b) return;
-    S.meta.kategorie = b.dataset.cat; renderCats(); updateBadge(); save();
+    S.meta.kategorie = b.dataset.cat; renderCats(); renderTypeFields(); updateBadge(); save();
   });
+  // Typ-/Seriennummern-Felder passend zur Kategorie (Definition in checklist.js)
+  const typeFieldsFor = (cat) => (window.META_FIELDS || []).filter((f) => !f.static && (f.for.includes("*") || f.for.includes(cat)));
+  function renderTypeFields() {
+    const fs = typeFieldsFor(S.meta.kategorie);
+    $("#typeFields").hidden = !fs.length;
+    $("#typeGrid").innerHTML = fs.map((f) =>
+      `<label>${esc(f.label)}<input data-meta="${f.id}" placeholder="${esc(f.ph || "")}" autocomplete="off"${f.sn ? ' autocapitalize="characters" spellcheck="false"' : ""}></label>`).join("");
+    bindMeta();
+  }
   function bindMeta() {
     $$("[data-meta]").forEach((el) => {
       el.value = S.meta[el.dataset.meta] ?? "";
@@ -381,6 +390,7 @@
       kategorie: c.meta.kategorie, lieferant: c.meta.lieferant || "", kennzeichen: c.meta.kennzeichen || "",
       fin: c.meta.fin || "", fzNr: c.meta.fzNr || "", fahrgestell: c.meta.fahrgestell || "", datum: c.meta.datum || "",
       pruefer: c.meta.pruefer || "", result: c.result || "",
+      sn: (window.META_FIELDS || []).filter((f) => f.sn).map((f) => c.meta[f.id]).filter(Boolean).join(" "),
       total: k.all.length, done, nok: k.nok.length,
       status: c.sentAt ? "abgeschlossen" : done ? "in Prüfung" : "vorbereitet",
     };
@@ -513,11 +523,14 @@
       ["FIN", m.fin, "Kennzeichen", m.kennzeichen],
       ["Interne Fzg.-Nr.", m.fzNr, "Ort", m.ort],
       ["Prüfer (WEGO)", m.pruefer, "Vertreter Lieferant", m.vertreter],
-    ].map((r) => r.map(pdfText));
+    ];
+    const tf = typeFieldsFor(m.kategorie).map((f) => [f.label, m[f.id] || ""]);
+    for (let i = 0; i < tf.length; i += 2) meta.push([...tf[i], ...(tf[i + 1] || ["", ""])]);
+    meta.forEach((r, i) => (meta[i] = r.map(pdfText)));
     doc.autoTable({
       startY: 27, body: meta, theme: "grid", margin: { left: M, right: M },
-      styles: { fontSize: 9, cellPadding: 1.8 },
-      columnStyles: { 0: { fontStyle: "bold", fillColor: [238, 242, 247], cellWidth: 32 }, 2: { fontStyle: "bold", fillColor: [238, 242, 247], cellWidth: 34 } },
+      styles: { fontSize: 8.6, cellPadding: 1.8 },
+      columnStyles: { 0: { fontStyle: "bold", fillColor: [238, 242, 247], cellWidth: 44 }, 2: { fontStyle: "bold", fillColor: [238, 242, 247], cellWidth: 44 } },
     });
 
     // Ergebnis-Box
@@ -757,7 +770,7 @@
     $$("#ovFilter button").forEach((b) => { b.classList.toggle("active", b.dataset.f === filter); b.querySelector("i").textContent = cnt[b.dataset.f]; });
     if (filter === "offen") rows = rows.filter((x) => x.status !== "abgeschlossen");
     if (filter === "abgeschlossen") rows = rows.filter((x) => x.status === "abgeschlossen");
-    if (q) rows = rows.filter((x) => [x.kennzeichen, x.fin, x.lieferant, x.fahrgestell, x.fzNr, x.pruefer].join(" ").toLowerCase().includes(q));
+    if (q) rows = rows.filter((x) => [x.kennzeichen, x.fin, x.lieferant, x.fahrgestell, x.fzNr, x.pruefer, x.sn].join(" ").toLowerCase().includes(q));
     rows.sort((a, b) => (b.updated || "").localeCompare(a.updated || ""));
 
     const SYNC_TXT = { local: "💾 nur dieses Gerät", cloud: "☁ in GitHub", newer: "☁ neuere Version in GitHub", pending: "⟳ noch nicht hochgeladen", ok: "☁ gespeichert" };
@@ -808,7 +821,7 @@
     migrateKeys(S);
     history.replaceState(null, "", "#c=" + S.id);
     $("#sections").innerHTML = "";
-    bindMeta(); renderCats(); updateBadge();
+    renderCats(); renderTypeFields(); updateBadge();
     setSync(!gh.ok() ? "local" : S.syncedAt === S.updated ? "ok" : "pending");
     showView("editor");
     const done = allItems().some((x) => x.st.s);
@@ -824,6 +837,12 @@
       if (it && !c.items[itemKey(sec, it)]) c.items[itemKey(sec, it)] = c.items[k];
       delete c.items[k];
     }
+    // Typ-/Seriennummern, die früher als Prüfpunkt erfasst wurden, in die Stammdaten übernehmen
+    (window.META_FIELDS || []).forEach((f) => {
+      if (!f.from || c.meta[f.id]) return;
+      const st = c.items[`${f.from[0]}:h${hash(f.from[1])}`];
+      if (st && st.val) c.meta[f.id] = st.val;
+    });
   }
 
   async function goHome() {

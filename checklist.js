@@ -22,7 +22,6 @@ window.SECTIONS = [
   // ───────────────────────── Allgemein (alle) ─────────────────────────
   {
     id: "fahrgestell", title: "Fahrgestell", for: ["*"], items: [
-      { t: "Fahrgestell Hersteller/Typ/Achsformel lt. AB", h: "z. B. Actros 2545 L 6x2 / MAN TGS 26.440 6x2-4 LL", v: true },
       { t: "FIN stimmt mit Papieren überein", v: true },
       { t: "Radstand / Fahrerhaus lt. AB", v: true },
       { t: "Bereifung lt. AB, Reifenzustand, Felgen", h: "z. B. 315/70 R22,5" },
@@ -38,7 +37,6 @@ window.SECTIONS = [
   },
   {
     id: "anhaenger", title: "Anhängerbetrieb", for: LKW, items: [
-      { t: "Anhängerkupplung Fabrikat/Typ lt. AB", h: "z. B. Ringfeder D50 / Rockinger 500", v: true },
       { t: "Kupplungstraverse / Kupplungsrücksprung lt. AB" },
       { t: "Luftanschlüsse: Duomatik-Schnellkupplung (rot/gelb entfallen)" },
       { t: "Anhängersteckdose 24 V 15-polig + ABS, Funktion" },
@@ -77,12 +75,9 @@ window.SECTIONS = [
   // ───────────────────────── Kategorie-spezifisch ─────────────────────────
   {
     id: "kran", title: "Ladekran", for: ["kran"], items: [
-      { t: "Kran Fabrikat/Typ lt. AB", h: "z. B. Palfinger PK 30 TEC / Fassi F315RB", v: true },
-      { t: "Kran-Seriennummer", v: true },
       { t: "Heckmontage, Verschraubung, Hilfsrahmen-Verstärkung lt. Herstellervorgabe" },
       { t: "Jib (PJ) montiert, Multikupplung" },
       { t: "Drehservo / Drehmotor, Schnellwechsel zur Wendegabel" },
-      { t: "Drehservo-Seriennummer", v: true },
       { t: "Hydraulik: Pumpe, Tank, Ölstand, Leitungen dicht und geschützt" },
       { t: "Nebenabtrieb + Getriebeschaltblockierung bei NA-Betrieb" },
       { t: "Funkfernbedienung inkl. Ladestation (fest angeschlossen)" },
@@ -99,8 +94,6 @@ window.SECTIONS = [
   },
   {
     id: "wendegabel", title: "Wendegabel / Anbaugerät", for: ["kran"], items: [
-      { t: "Wendegabel Fabrikat/Typ lt. AB", h: "z. B. Kinshofer 1.500 kg", v: true },
-      { t: "Wendegabel-Seriennummer", v: true },
       { t: "Halterung/Parkposition am Heck, Sicherung (Federriegel)" },
       { t: "Schlauch-/Kolbenstangenschutz Hydraulikzylinder" },
       { t: "Beschriftung Kransäule / Wendegabel (WEGO)" },
@@ -109,7 +102,6 @@ window.SECTIONS = [
   },
   {
     id: "dach", title: "Dach-/Seitenöffnung für Kranbeladung", for: ["kran"], items: [
-      { t: "Ausführung lt. AB", h: "Schiebeverdeck / Klappdach / Wingliner Open-Top", v: true },
       { t: "Öffnen/Schließen Dach – Funktion, Leichtgängigkeit" },
       { t: "Bedienung per Funk / von unten ohne Betreten der Ladefläche" },
       { t: "Verriegelung im geschlossenen Zustand (Diebstahlschutz)" },
@@ -120,8 +112,6 @@ window.SECTIONS = [
   },
   {
     id: "stapler", title: "Mitnahmestapler", for: ["stapler"], items: [
-      { t: "Stapler Fabrikat/Typ lt. AB", h: "z. B. Moffett E4 25.4 NX / FLS 25 P Electric", v: true },
-      { t: "Stapler-Seriennummer", v: true },
       { t: "Kennzeichen am Stapler angebracht" },
       { t: "Aufnahmetaschen heckseitig im Bodenrahmen", h: "Zinkenrohrabstand > 600 mm (außen-außen)" },
       { t: "Halterung + Kettensicherung / Halteketten vorhanden" },
@@ -137,8 +127,6 @@ window.SECTIONS = [
   },
   {
     id: "lbw", title: "Ladebordwand", for: ["lbw"], items: [
-      { t: "Ladebordwand Fabrikat/Typ/Tragkraft lt. AB", v: true },
-      { t: "LBW-Seriennummer", v: true },
       { t: "Plattformmaße / Material lt. AB", v: true },
       { t: "Hauptschalter im Fahrerhaus mit Kontrollleuchte" },
       { t: "Bedienelemente (Kabel-/Funk-/Fußschalter) funktionsfähig" },
@@ -155,7 +143,6 @@ window.SECTIONS = [
   },
   {
     id: "transporter", title: "Transporter", for: ["transporter"], items: [
-      { t: "Fahrzeugtyp / Ausstattungslinie lt. AB", v: true },
       { t: "Laderaumboden, Seitenverkleidung" },
       { t: "Trennwand Fahrer-/Laderaum" },
       { t: "Zurrösen / Zurrschienen im Laderaum" },
@@ -218,4 +205,26 @@ window.SECTIONS = [
       { t: "Anzahl Fahrzeugschlüssel / Staukastenschlüssel / AdBlue-Schlüssel", h: "AdBlue-Tankschlüssel vorhanden?", v: true },
     ],
   },
+];
+
+/*
+ * Typ- und Seriennummern-Felder: erscheinen auf Seite 1 (Fahrzeug & Auftrag)
+ * passend zur Kategorie und im PDF in der Stammdaten-Tabelle.
+ * `static` = Feld steht bereits fest auf Seite 1 (nur Übernahme alter Werte).
+ * `from` = früherer Prüfpunkt [Abschnitt, Text] – dort eingetragene Werte werden übernommen.
+ */
+window.META_FIELDS = [
+  { id: "fahrgestell", static: true, for: ["*"], from: ["fahrgestell", "Fahrgestell Hersteller/Typ/Achsformel lt. AB"] },
+  { id: "ausstattung", label: "Ausstattungslinie lt. AB", for: ["transporter"], from: ["transporter", "Fahrzeugtyp / Ausstattungslinie lt. AB"] },
+  { id: "ahkTyp", label: "Anhängerkupplung Fabrikat/Typ", ph: "z. B. Ringfeder D50 / Rockinger 500", for: LKW, from: ["anhaenger", "Anhängerkupplung Fabrikat/Typ lt. AB"] },
+  { id: "kranTyp", label: "Kran Fabrikat/Typ", ph: "z. B. Palfinger PK 30 TEC / Fassi F315RB", for: ["kran"], from: ["kran", "Kran Fabrikat/Typ lt. AB"] },
+  { id: "kranSn", label: "Kran-Seriennummer", for: ["kran"], sn: true, from: ["kran", "Kran-Seriennummer"] },
+  { id: "drehservoSn", label: "Drehservo-Seriennummer", for: ["kran"], sn: true, from: ["kran", "Drehservo-Seriennummer"] },
+  { id: "wgTyp", label: "Wendegabel Fabrikat/Typ", ph: "z. B. Kinshofer 1.500 kg", for: ["kran"], from: ["wendegabel", "Wendegabel Fabrikat/Typ lt. AB"] },
+  { id: "wgSn", label: "Wendegabel-Seriennummer", for: ["kran"], sn: true, from: ["wendegabel", "Wendegabel-Seriennummer"] },
+  { id: "dachTyp", label: "Dach-/Seitenöffnung Ausführung", ph: "Schiebeverdeck / Klappdach / Wingliner Open-Top", for: ["kran"], from: ["dach", "Ausführung lt. AB"] },
+  { id: "staplerTyp", label: "Stapler Fabrikat/Typ", ph: "z. B. Moffett E4 25.4 NX / FLS 25 P Electric", for: ["stapler"], from: ["stapler", "Stapler Fabrikat/Typ lt. AB"] },
+  { id: "staplerSn", label: "Stapler-Seriennummer", for: ["stapler"], sn: true, from: ["stapler", "Stapler-Seriennummer"] },
+  { id: "lbwTyp", label: "Ladebordwand Fabrikat/Typ/Tragkraft", for: ["lbw"], from: ["lbw", "Ladebordwand Fabrikat/Typ/Tragkraft lt. AB"] },
+  { id: "lbwSn", label: "LBW-Seriennummer", for: ["lbw"], sn: true, from: ["lbw", "LBW-Seriennummer"] },
 ];

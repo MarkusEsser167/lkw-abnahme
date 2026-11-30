@@ -65,7 +65,7 @@
       <div class="grid">
         <label>Lieferant / Aufbauhersteller*<input data-meta="lieferant" list="lieferanten" autocomplete="off"></label>
         <label>AB-/Angebots-Nr.<input data-meta="abNr"></label>
-        <label>Fahrgestell (Hersteller/Typ)<input data-meta="fahrgestell" placeholder="z. B. MAN TGS 26.440 6x2-4 LL"></label>
+        <label>Fahrgestell Hersteller/Typ/Achsformel<input data-meta="fahrgestell" placeholder="z. B. MAN TGS 26.440 6x2-4 LL"></label>
         <label>Aufbau / Anbaugerät<input data-meta="aufbau" placeholder="z. B. Curtainsider + PK 30 TEC"></label>
         <label>FIN*<input data-meta="fin" autocapitalize="characters" maxlength="17"></label>
         <label>Kennzeichen<input data-meta="kennzeichen" autocapitalize="characters"></label>
@@ -74,6 +74,10 @@
         <label>Datum*<input data-meta="datum" type="date"></label>
         <label>Prüfer (WEGO)*<input data-meta="pruefer" autocomplete="name"></label>
         <label>Vertreter Lieferant<input data-meta="vertreter"></label>
+      </div>
+      <div id="typeFields" hidden>
+        <h2>Typen &amp; Seriennummern</h2>
+        <div class="grid" id="typeGrid"></div>
       </div>
       <datalist id="lieferanten">
         <option>Chr. Döhle Fahrzeugbau GmbH &amp; Co. KG</option>
